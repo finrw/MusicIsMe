@@ -1,5 +1,3 @@
-// Isi dengan URL deployment Web App GAS setelah backend dipasang.
-const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzzIcHcJSHryYrXdkPDsMdmndpQMTEH5oNcuR6MY1NUNiyT8SK6Wsdwef6cWcdcughyMg/exec";
 
 const tabs = document.querySelectorAll(".tab");
 const youtubePanel = document.getElementById("youtubePanel");
@@ -86,7 +84,7 @@ function playYoutube(videoId, title) {
     ytPlayer = new YT.Player("youtubePlayer", {
       videoId,
       playerVars: {playsinline: 1, rel: 0},
-      events: {onError: () => { document.getElementById("nowPlaying").textContent = "Video ini tidak dapat diputar di pemutar tertanam." }}
+      events: {onStateChange: event => { if (event.data === YT.PlayerState.PLAYING) audioPlayer.pause(); }, onError: () => { document.getElementById("nowPlaying").textContent = "Video ini tidak dapat diputar di pemutar tertanam." }}
     });
   } else {
     ytPlayer.loadVideoById(videoId);
@@ -215,8 +213,60 @@ function playTrack(track, remember = true) {
   audioPlayer.src = currentObjectUrl;
   audioPlayer.play().catch(() => {});
   document.getElementById("trackNow").textContent = `Diputar: ${track.name}`;
+  showLyrics(track);
   if ("mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({title: track.name, artist: "My Music"});
+  }
+}
+
+// Lirik lagu yang diputar: dari simpanan dulu, kalau belum ada cari di LRCLIB
+async function showLyrics(track) {
+  const box = document.getElementById("nowLyrics");
+  const info = document.getElementById("nowLyricsInfo");
+  const text = document.getElementById("nowLyricsText");
+  const action = document.getElementById("nowLyricsAction");
+  const render = (message, lyrics = "", label = "", onClick = null) => {
+    info.textContent = message;
+    text.textContent = lyrics;
+    text.scrollTop = 0;
+    action.textContent = label;
+    action.onclick = onClick;
+    action.classList.toggle("hidden", !label);
+  };
+  const write = () => {
+    openLyricsEditor(track.name, "");
+    document.querySelector('[data-tab="youtube"]').click();
+    lyricsPanel.scrollIntoView({behavior: "smooth"});
+  };
+  box.classList.remove("hidden");
+  render("Mencari lirik…");
+  try {
+    const saved = (await lyricsRequest("readonly", store => store.getAll())).filter(item => item.title === track.name).pop();
+    let found = saved;
+    if (!found) {
+      const query = track.name
+        .replace(/\.[a-z0-9]{2,4}$/i, "")
+        .replace(/\(.*?\)|\[.*?\]/g, " ")
+        .replace(/official|lyrics?|video|audio|[_\-|]+/gi, " ")
+        .replace(/\s+/g, " ").trim();
+      const response = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`);
+      if (!response.ok) throw new Error(response.status);
+      const match = (await response.json()).find(item => item.plainLyrics);
+      if (match) {
+        found = {title: track.name, artist: `${match.artistName}, ${match.trackName}`, lyrics: match.plainLyrics, savedAt: Date.now()};
+        found.id = await lyricsRequest("readwrite", store => store.add({...found}));
+        refreshOfflineLyrics();
+      }
+    }
+    if (currentId !== track.id) return;
+    if (!found) return render("Lirik tidak ditemukan.", "", "Tempel lirik sendiri", write);
+    render(found.artist ? `Lirik: ${found.artist}` : "Lirik", found.lyrics, "Lirik salah? Hapus", async () => {
+      await lyricsRequest("readwrite", store => store.delete(found.id));
+      refreshOfflineLyrics();
+      render("Lirik dihapus.", "", "Tempel lirik sendiri", write);
+    });
+  } catch (error) {
+    if (currentId === track.id) render("Lirik belum bisa diambil. Periksa internet.");
   }
 }
 
@@ -259,7 +309,9 @@ audioPlayer.addEventListener("ended", () => {
 });
 document.getElementById("loopBtn").addEventListener("click", event => {
   loopMode = {all: "one", one: "off", off: "all"}[loopMode];
-  event.target.textContent = `Loop: ${{all: "semua", one: "satu", off: "mati"}[loopMode]}`;
+  const button = event.currentTarget;
+  button.dataset.mode = loopMode;
+  button.setAttribute("aria-label", {all: "Ulangi semua", one: "Ulangi satu", off: "Ulangi mati"}[loopMode]);
 });
 filterSelect.addEventListener("change", () => {
   filter = filterSelect.value;
@@ -267,8 +319,55 @@ filterSelect.addEventListener("change", () => {
   refreshTracks();
 });
 
+const playBtn = document.getElementById("playBtn");
+playBtn.addEventListener("click", () => {
+  if (currentId === null) playTrack(playlist[0]);
+  else if (audioPlayer.paused) audioPlayer.play().catch(() => {});
+  else audioPlayer.pause();
+});
+["play", "pause"].forEach(type => audioPlayer.addEventListener(type, () => {
+  playBtn.classList.toggle("playing", !audioPlayer.paused);
+  playBtn.setAttribute("aria-label", audioPlayer.paused ? "Putar" : "Jeda");
+}));
+
+// Hanya satu pemutar yang boleh bunyi
+audioPlayer.addEventListener("play", () => ytPlayer?.pauseVideo?.());
+
+let playlistNames = [];
+const playlistDialog = document.getElementById("playlistDialog");
+const playlistChoices = document.getElementById("playlistChoices");
+const newPlaylistInput = document.getElementById("newPlaylistInput");
+let dialogTrack = null;
+
+function addToPlaylist(name) {
+  playlistDialog.close();
+  saveTrack({...dialogTrack, playlists: [...new Set([...(dialogTrack.playlists || []), name])]});
+}
+
+function openPlaylistDialog(track) {
+  dialogTrack = track;
+  newPlaylistInput.value = "";
+  playlistChoices.replaceChildren(...playlistNames.map(name => {
+    const button = document.createElement("button");
+    button.type = "button";
+    const inside = (track.playlists || []).includes(name);
+    button.textContent = inside ? `✓ ${name}` : name;
+    button.disabled = inside;
+    button.addEventListener("click", () => addToPlaylist(name));
+    return button;
+  }));
+  playlistDialog.showModal();
+}
+
+document.getElementById("newPlaylistBtn").addEventListener("click", () => {
+  const name = newPlaylistInput.value.trim();
+  if (name) addToPlaylist(name);
+});
+document.getElementById("closeDialogBtn").addEventListener("click", () => playlistDialog.close());
+
 function renderFilter(all) {
   const names = [...new Set(all.flatMap(t => t.playlists || []))].sort();
+  playlistNames = names;
   if (filter.startsWith("p:") && !names.includes(filter.slice(2))) filter = "";
   filterSelect.replaceChildren(
     new Option("Semua lagu", ""),
@@ -287,8 +386,7 @@ document.getElementById("prevBtn").addEventListener("click", prevTrack);
 document.getElementById("shuffleBtn").addEventListener("click", event => {
   shuffle = !shuffle;
   played = [];
-  event.target.textContent = shuffle ? "Acak" : "Urut";
-  event.target.setAttribute("aria-pressed", String(shuffle));
+  event.currentTarget.setAttribute("aria-pressed", String(shuffle));
 });
 if ("mediaSession" in navigator) {
   navigator.mediaSession.setActionHandler("nexttrack", nextTrack);
@@ -324,17 +422,14 @@ async function refreshTracks() {
     actions.style.display = "flex";
     actions.style.gap = "6px";
     const like = document.createElement("button");
-    like.textContent = track.liked ? "♥" : "♡";
+    like.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20S3.500 14.800 3.500 8.800C3.500 6.200 5.500 4.500 7.800 4.500c1.800 0 3.300 1 4.200 2.500.9-1.500 2.400-2.500 4.200-2.500 2.300 0 4.300 1.700 4.300 4.300 0 6-8.500 11.200-8.500 11.200z"/></svg>';
+    like.firstChild.setAttribute("fill", track.liked ? "currentColor" : "none");
     like.setAttribute("aria-label", "Suka");
     like.setAttribute("aria-pressed", String(!!track.liked));
     like.addEventListener("click", () => saveTrack({...track, liked: !track.liked}));
     const add = document.createElement("button");
     add.textContent = "+ Playlist";
-    add.addEventListener("click", () => {
-      const name = (prompt("Nama playlist atau album:", filter.startsWith("p:") ? filter.slice(2) : "") || "").trim();
-      if (!name) return;
-      saveTrack({...track, playlists: [...new Set([...(track.playlists || []), name])]});
-    });
+    add.addEventListener("click", () => openPlaylistDialog(track));
     actions.append(like, play, add);
     if (filter.startsWith("p:")) {
       const take = document.createElement("button");

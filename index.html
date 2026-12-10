@@ -41,6 +41,22 @@
     </section>
 
     <section id="offlinePanel" class="panel hidden">
+      <div class="player">
+      <p id="trackNow" class="now-playing">Belum ada lagu diputar</p>
+      <audio id="audioPlayer" controls preload="metadata"></audio>
+      <div class="controls">
+        <button id="shuffleBtn" type="button" aria-pressed="false" aria-label="Acak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2z"/></svg></button>
+        <button id="prevBtn" type="button" aria-label="Sebelumnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.500 6V6z"/></svg></button>
+        <button id="playBtn" type="button" aria-label="Putar"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+        <button id="nextBtn" type="button" aria-label="Berikutnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.500-6L6 6zM16 6v12h2V6z"/></svg></button>
+        <button id="loopBtn" type="button" data-mode="all" aria-label="Ulangi semua"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg><span>1</span></button>
+      </div>
+      </div>
+      <section id="nowLyrics" class="lyrics-panel hidden">
+        <p id="nowLyricsInfo" class="status"></p>
+        <pre id="nowLyricsText"></pre>
+        <button id="nowLyricsAction" class="secondary hidden" type="button"></button>
+      </section>
       <div class="offline-intro">
         <h2>Musik di perangkat</h2>
         <p>Tambahkan file audio yang kamu miliki atau yang memang boleh diunduh. File disimpan di browser perangkat ini dan bisa diputar tanpa internet.</p>
@@ -56,19 +72,19 @@
       <ul id="offlineList" class="offline-list"></ul>
       <h3 class="lyrics-offline-heading">Lirik tersimpan</h3>
       <ul id="offlineLyricsList" class="offline-list"></ul>
-      <p id="trackNow" class="now-playing">Belum ada lagu diputar</p>
-      <audio id="audioPlayer" controls preload="metadata"></audio>
-      <div class="controls">
-        <button id="prevBtn" type="button">Sebelumnya</button>
-        <button id="shuffleBtn" type="button" aria-pressed="false">Urut</button>
-        <button id="nextBtn" type="button">Berikutnya</button>
-        <button id="loopBtn" type="button">Loop: semua</button>
-      </div>
       <p class="hint">Catatan: file offline tersimpan di browser/perangkat ini, bukan otomatis tersinkron ke perangkat lain. Jangan hapus data situs jika ingin mempertahankannya.</p>
     </section>
   </main>
 
   <footer>My Music · Musik online & koleksi offline pribadi</footer>
+  <dialog id="playlistDialog">
+    <h3>Masukkan ke playlist</h3>
+    <div id="playlistChoices"></div>
+    <input id="newPlaylistInput" type="text" placeholder="Nama playlist baru" aria-label="Nama playlist baru">
+    <button id="newPlaylistBtn" type="button">Buat dan masukkan</button>
+    <button id="closeDialogBtn" type="button">Batal</button>
+  </dialog>
+  <script src="./config.js"></script>
   <script src="./app.js"></script>
   <script>
     if ("serviceWorker" in navigator) {
