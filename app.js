@@ -563,7 +563,6 @@ function addLocalBackupPanel() {
   const importBtn = document.createElement('button');
   importBtn.type = 'button';
   importBtn.textContent = 'Pulihkan dari File Backup';
-  importBtn.style.marginLeft = '8px';
   const picker = document.createElement('input');
   picker.type = 'file';
   picker.accept = '.json,application/json';
