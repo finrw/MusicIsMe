@@ -473,6 +473,53 @@ document.getElementById("audioFiles").addEventListener("change", async event => 
   event.target.value = "";
 });
 
+// Pindai satu folder beserta subfoldernya; lagu yang sudah ada dilewati
+const AUDIO_EXT = /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i;
+async function* walkFolder(folder) {
+  for await (const entry of folder.values()) {
+    try {
+      if (entry.kind === "directory") yield* walkFolder(entry);
+      else if (AUDIO_EXT.test(entry.name)) yield await entry.getFile();
+    } catch (error) {
+      console.warn("Dilewati:", entry.name, error);
+    }
+  }
+}
+
+document.getElementById("scanBtn").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  if (!window.showDirectoryPicker) {
+    offlineStatus.textContent = "Browser ini belum bisa memindai folder. Pakai Chrome terbaru atau Tambah file musik.";
+    return;
+  }
+  let folder;
+  try {
+    folder = await window.showDirectoryPicker();
+  } catch (error) {
+    if (error.name !== "AbortError") offlineStatus.textContent = "Folder tidak bisa dibuka. Coba pilih folder lain.";
+    return;
+  }
+  button.disabled = true;
+  let added = 0, skipped = 0, message;
+  try {
+    const known = new Set((await dbRequest("readonly", store => store.getAll())).map(t => `${t.name}|${t.blob.size}`));
+    for await (const file of walkFolder(folder)) {
+      const key = `${file.name}|${file.size}`;
+      if (known.has(key)) { skipped++; continue; }
+      await dbRequest("readwrite", store => store.add({name: file.name, type: file.type, blob: file, addedAt: Date.now()}));
+      known.add(key);
+      added++;
+      offlineStatus.textContent = `Memindai… ${added} lagu ditambahkan`;
+    }
+    message = `Selesai: ${added} lagu baru, ${skipped} sudah ada.`;
+  } catch (error) {
+    message = `Berhenti setelah ${added} lagu. Penyimpanan mungkin penuh.`;
+  }
+  await refreshTracks();
+  offlineStatus.textContent = message;
+  button.disabled = false;
+});
+
 openDb().then(value => { db = value; refreshTracks(); refreshOfflineLyrics(); }).catch(() => {
   offlineStatus.textContent = "Browser tidak mendukung penyimpanan musik lokal.";
 });
