@@ -75,6 +75,10 @@ searchForm.addEventListener("submit", async (event) => {
 
 function playYoutube(videoId, title) {
   document.getElementById("youtubePlayerWrap").classList.remove("hidden");
+  document.getElementById("videoLink").value = `https://youtu.be/${videoId}`;
+  document.getElementById("linkRow").classList.remove("hidden");
+  document.getElementById("copyLinkBtn").textContent = "Salin link";
+  document.getElementById("youtubePlayerWrap").scrollIntoView({behavior: "smooth", block: "nearest"});
   document.getElementById("nowPlaying").textContent = `Diputar: ${title}`;
   if (!ytReady) {
     document.getElementById("nowPlaying").textContent = "Pemutar YouTube sedang dimuat. Coba tekan Putar lagi sebentar.";
@@ -90,6 +94,18 @@ function playYoutube(videoId, title) {
     ytPlayer.loadVideoById(videoId);
   }
 }
+
+document.getElementById("copyLinkBtn").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const input = document.getElementById("videoLink");
+  try {
+    await navigator.clipboard.writeText(input.value);
+  } catch (error) {
+    input.select();
+    document.execCommand("copy");
+  }
+  button.textContent = "Tersalin ✓";
+});
 
 // Koleksi offline lokal menggunakan IndexedDB.
 const DB_NAME = "my-music-db";
