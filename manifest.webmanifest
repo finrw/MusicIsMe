@@ -1,6 +1,6 @@
 {
-  "name": "My Music",
-  "short_name": "My Music",
+  "name": "Music Is Me",
+  "short_name": "Music Is Me",
   "description": "Pemutar YouTube dan koleksi musik offline pribadi",
   "start_url": "./",
   "scope": "./",

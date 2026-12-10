@@ -231,7 +231,7 @@ function playTrack(track, remember = true) {
   document.getElementById("trackNow").textContent = `Diputar: ${track.name}`;
   showLyrics(track);
   if ("mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({title: track.name, artist: "My Music"});
+    navigator.mediaSession.metadata = new MediaMetadata({title: track.name, artist: "Music Is Me"});
   }
 }
 
@@ -476,3 +476,21 @@ document.getElementById("audioFiles").addEventListener("change", async event => 
 openDb().then(value => { db = value; refreshTracks(); refreshOfflineLyrics(); }).catch(() => {
   offlineStatus.textContent = "Browser tidak mendukung penyimpanan musik lokal.";
 });
+
+// Ajakan install (muncul di Chrome Android kalau aplikasi belum terpasang)
+let installPrompt = null;
+const installBanner = document.getElementById("installBanner");
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  installPrompt = event;
+  installBanner.classList.remove("hidden");
+});
+document.getElementById("installBtn").addEventListener("click", async () => {
+  installBanner.classList.add("hidden");
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+});
+document.getElementById("installLaterBtn").addEventListener("click", () => installBanner.classList.add("hidden"));
+window.addEventListener("appinstalled", () => installBanner.classList.add("hidden"));

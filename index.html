@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111827">
   <title>Music Is Me</title>
+  <meta name="apple-mobile-web-app-title" content="Music Is Me">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="stylesheet" href="./style.css">
@@ -35,7 +36,7 @@
         <input id="searchInput" type="search" placeholder="Cari judul lagu / penyanyi" autocomplete="off" required>
         <button class="primary" type="submit">Cari</button>
       </form>
-      <p class="hint">Hasil pencarian Pemutaran dilakukan lewat pemutar resmi YouTube dan membutuhkan internet.</p>
+      <p class="hint">Hasil pencarian menggunakan YouTube Data API melalui Google Apps Script. Pemutaran dilakukan lewat pemutar resmi YouTube dan membutuhkan internet.</p>
       <div id="searchStatus" class="status" role="status"></div>
       <div id="results" class="results"></div>
       <section id="lyricsPanel" class="lyrics-panel hidden">
@@ -80,7 +81,7 @@
     </section>
   </main>
 
-  <footer>My Music · Musik online & koleksi offline pribadi</footer>
+  <footer>Music Is Me · Musik online & koleksi offline pribadi</footer>
   <dialog id="playlistDialog">
     <h3>Masukkan ke playlist</h3>
     <div id="playlistChoices"></div>
@@ -88,6 +89,12 @@
     <button id="newPlaylistBtn" type="button">Buat dan masukkan</button>
     <button id="closeDialogBtn" type="button">Batal</button>
   </dialog>
+  <div id="installBanner" class="install-banner hidden">
+    <img src="./icon-192.png" alt="" width="40" height="40">
+    <span>Pasang aplikasi <strong>Music Is Me</strong></span>
+    <button id="installBtn" class="primary" type="button">Install</button>
+    <button id="installLaterBtn" type="button">Nanti</button>
+  </div>
   <script src="./config.js"></script>
   <script src="./app.js"></script>
   <script>
