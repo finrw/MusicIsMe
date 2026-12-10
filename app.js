@@ -541,3 +541,187 @@ document.getElementById("installBtn").addEventListener("click", async () => {
 });
 document.getElementById("installLaterBtn").addEventListener("click", () => installBanner.classList.add("hidden"));
 window.addEventListener("appinstalled", () => installBanner.classList.add("hidden"));
+
+
+// BACKUP LOKAL: ekspor/impor seluruh koleksi tanpa OAuth atau akun Google.
+// File backup disimpan sendiri oleh pengguna di perangkat (mis. folder Download).
+const LOCAL_BACKUP_VERSION = 1;
+let localBackupBusy = false;
+
+function addLocalBackupPanel() {
+  if (document.getElementById('musicLocalBackupPanel')) return;
+  const panel = document.createElement('section');
+  panel.id = 'musicLocalBackupPanel';
+  panel.style.cssText = 'margin:16px 0;padding:16px;border:1px solid #8885;border-radius:14px;';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Cadangan & Pemulihan';
+  const desc = document.createElement('p');
+  desc.textContent = 'Simpan salinan seluruh koleksi Music Is Me ke file HP. Backup mencakup lagu offline, playlist, favorit, dan lirik.';
+  const exportBtn = document.createElement('button');
+  exportBtn.type = 'button';
+  exportBtn.textContent = 'Backup Semua Data';
+  const importBtn = document.createElement('button');
+  importBtn.type = 'button';
+  importBtn.textContent = 'Pulihkan dari File Backup';
+  importBtn.style.marginLeft = '8px';
+  const picker = document.createElement('input');
+  picker.type = 'file';
+  picker.accept = '.json,application/json';
+  picker.hidden = true;
+  const status = document.createElement('p');
+  status.id = 'musicLocalBackupStatus';
+  status.setAttribute('role', 'status');
+  status.textContent = 'Belum ada backup yang dibuat. Simpan backup ke Download HP secara berkala.';
+  const warning = document.createElement('small');
+  warning.textContent = 'Penting: backup file musik dapat berukuran besar. Pemulihan akan mengganti seluruh data lagu dan lirik yang sekarang ada.';
+  warning.style.cssText = 'display:block;opacity:.8;margin-top:8px;';
+  exportBtn.addEventListener('click', exportLocalMusicBackup);
+  importBtn.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    const file = picker.files && picker.files[0];
+    if (!file) return;
+    await importLocalMusicBackup(file);
+    picker.value = '';
+  });
+  panel.append(heading, desc, exportBtn, importBtn, picker, status, warning);
+  (offlinePanel || document.querySelector('main') || document.body).append(panel);
+}
+
+function setLocalBackupStatus(message) {
+  const status = document.getElementById('musicLocalBackupStatus');
+  if (status) status.textContent = message;
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      resolve(result.slice(result.indexOf(',') + 1));
+    };
+    reader.onerror = () => reject(reader.error || new Error('File musik tidak bisa dibaca.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function base64ToBlob(base64, type) {
+  const binary = atob(base64);
+  const chunks = [];
+  const chunkSize = 1024 * 1024;
+  for (let offset = 0; offset < binary.length; offset += chunkSize) {
+    const slice = binary.slice(offset, offset + chunkSize);
+    const bytes = new Uint8Array(slice.length);
+    for (let i = 0; i < slice.length; i++) bytes[i] = slice.charCodeAt(i);
+    chunks.push(bytes);
+  }
+  return new Blob(chunks, {type: type || 'application/octet-stream'});
+}
+
+async function exportLocalMusicBackup() {
+  if (localBackupBusy || !db) return;
+  localBackupBusy = true;
+  try {
+    setLocalBackupStatus('Menyiapkan backup… jangan tutup aplikasi.');
+    const tracks = await dbRequest('readonly', store => store.getAll());
+    const lyrics = await lyricsRequest('readonly', store => store.getAll());
+    const savedTracks = [];
+    for (let i = 0; i < tracks.length; i++) {
+      const track = tracks[i];
+      setLocalBackupStatus(`Menyiapkan lagu ${i + 1} dari ${tracks.length}…`);
+      savedTracks.push({
+        id: track.id,
+        name: track.name,
+        type: track.type || track.blob?.type || 'audio/mpeg',
+        addedAt: track.addedAt || null,
+        liked: !!track.liked,
+        playlists: Array.isArray(track.playlists) ? track.playlists : [],
+        data: await blobToBase64(track.blob)
+      });
+    }
+    const payload = {
+      app: 'Music Is Me',
+      schemaVersion: LOCAL_BACKUP_VERSION,
+      createdAt: new Date().toISOString(),
+      tracks: savedTracks,
+      lyrics
+    };
+    const backupBlob = new Blob([JSON.stringify(payload)], {type:'application/json'});
+    const url = URL.createObjectURL(backupBlob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    link.href = url;
+    link.download = `Music-Is-Me-Backup-${stamp}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const sizeMb = (backupBlob.size / (1024 * 1024)).toFixed(1);
+    setLocalBackupStatus(`Backup berhasil dibuat (${tracks.length} lagu, ${lyrics.length} lirik, ${sizeMb} MB). Pastikan file masuk folder Download HP.`);
+  } catch (error) {
+    setLocalBackupStatus('Backup gagal: ' + (error.message || 'Penyimpanan atau memori perangkat tidak cukup.'));
+  } finally {
+    localBackupBusy = false;
+  }
+}
+
+async function importLocalMusicBackup(file) {
+  if (localBackupBusy || !db) return;
+  if (!confirm('Pulihkan backup ini? Semua lagu dan lirik yang saat ini ada di aplikasi akan DIGANTI oleh isi file backup.')) return;
+  localBackupBusy = true;
+  try {
+    setLocalBackupStatus('Membaca file backup…');
+    const payload = JSON.parse(await file.text());
+    if (payload.app !== 'Music Is Me' || payload.schemaVersion !== LOCAL_BACKUP_VERSION || !Array.isArray(payload.tracks) || !Array.isArray(payload.lyrics)) {
+      throw new Error('File bukan backup Music Is Me yang didukung atau isinya tidak lengkap.');
+    }
+    // Validasi dan siapkan semua Blob terlebih dahulu sebelum data lama disentuh.
+    const restoredTracks = payload.tracks.map(item => {
+      if (typeof item.name !== 'string' || typeof item.data !== 'string') throw new Error('Ada data lagu yang tidak valid.');
+      return {
+        id: item.id,
+        name: item.name,
+        type: item.type || 'audio/mpeg',
+        addedAt: item.addedAt || Date.now(),
+        liked: !!item.liked,
+        playlists: Array.isArray(item.playlists) ? item.playlists : [],
+        blob: base64ToBlob(item.data, item.type)
+      };
+    });
+    if (payload.lyrics.some(item => !item || typeof item.lyrics !== 'string')) throw new Error('Ada data lirik yang tidak valid.');
+    setLocalBackupStatus('Memulihkan data… jangan tutup aplikasi.');
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE, LYRICS_STORE], 'readwrite');
+      const trackStore = tx.objectStore(STORE);
+      const lyricsStore = tx.objectStore(LYRICS_STORE);
+      trackStore.clear();
+      lyricsStore.clear();
+      restoredTracks.forEach(item => trackStore.put(item));
+      payload.lyrics.forEach(item => lyricsStore.put(item));
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Transaksi pemulihan gagal.'));
+      tx.onabort = () => reject(tx.error || new Error('Pemulihan dibatalkan browser.'));
+    });
+    filter = '';
+    played = [];
+    currentId = null;
+    audioPlayer.pause();
+    audioPlayer.removeAttribute('src');
+    await refreshTracks();
+    await refreshOfflineLyrics();
+    setLocalBackupStatus(`Pemulihan berhasil: ${restoredTracks.length} lagu dan ${payload.lyrics.length} lirik dikembalikan.`);
+  } catch (error) {
+    setLocalBackupStatus('Pemulihan gagal: ' + (error.message || 'File tidak dapat dipulihkan.'));
+  } finally {
+    localBackupBusy = false;
+  }
+}
+
+// Minta perlindungan dari penghapusan otomatis karena eviksi; tidak melindungi dari Clear Data manual.
+if (navigator.storage?.persist) {
+  navigator.storage.persist().then(granted => {
+    console.info(granted
+      ? 'Music Is Me: penyimpanan persisten diizinkan.'
+      : 'Music Is Me: browser belum memberi penyimpanan persisten.');
+  }).catch(() => {});
+}
+addLocalBackupPanel();
