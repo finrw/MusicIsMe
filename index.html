@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <title>My Music</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div><div class="eyebrow">PEMUTAR MUSIK PRIBADI</div><h1>My Music</h1></div>
+    <span class="headphones" aria-hidden="true">♫</span>
+  </header>
+
+  <main>
+    <nav class="tabs" aria-label="Menu utama">
+      <button class="tab active" data-tab="youtube">YouTube</button>
+      <button class="tab" data-tab="offline">Offline saya</button>
+    </nav>
+
+    <section id="youtubePanel" class="panel">
+      <form id="searchForm" class="search">
+        <input id="searchInput" type="search" placeholder="Cari judul lagu / penyanyi" autocomplete="off" required>
+        <button class="primary" type="submit">Cari</button>
+      </form>
+      <p class="hint">Hasil pencarian menggunakan YouTube Data API melalui Google Apps Script. Pemutaran dilakukan lewat pemutar resmi YouTube dan membutuhkan internet.</p>
+      <div id="searchStatus" class="status" role="status"></div>
+      <div id="results" class="results"></div>
+      <section id="lyricsPanel" class="lyrics-panel hidden">
+        <div class="lyrics-heading"><h2 id="lyricsTitle">Lirik lagu</h2><button id="saveLyricsBtn" class="secondary" type="button">Simpan</button></div>
+        <p id="lyricsStatus" class="status">Tempel lirik yang kamu punya atau gunakan penyedia lirik berlisensi.</p>
+        <textarea id="lyricsEditor" rows="10" placeholder="Tempel lirik lagu di sini..." aria-label="Teks lirik"></textarea>
+      </section>
+      <div id="youtubePlayerWrap" class="player-wrap hidden">
+        <div id="youtubePlayer"></div>
+        <p id="nowPlaying" class="now-playing">Pilih lagu untuk diputar</p>
+      </div>
+    </section>
+
+    <section id="offlinePanel" class="panel hidden">
+      <div class="offline-intro">
+        <h2>Musik di perangkat</h2>
+        <p>Tambahkan file audio yang kamu miliki atau yang memang boleh diunduh. File disimpan di browser perangkat ini dan bisa diputar tanpa internet.</p>
+      </div>
+      <a class="ext-link" href="https://app.ytsave.to/en3/" target="_blank" rel="noopener noreferrer">Buka YTSave (situs luar)</a>
+      <label class="file-picker">
+        <span class="plus">＋</span>
+        <span><strong>Tambah file musik</strong><small>MP3, M4A, WAV, OGG, dan format yang didukung browser</small></span>
+        <input id="audioFiles" type="file" accept="audio/*" multiple>
+      </label>
+      <div id="offlineStatus" class="status" role="status"></div>
+      <select id="filterSelect" aria-label="Pilih playlist atau album"></select>
+      <ul id="offlineList" class="offline-list"></ul>
+      <h3 class="lyrics-offline-heading">Lirik tersimpan</h3>
+      <ul id="offlineLyricsList" class="offline-list"></ul>
+      <p id="trackNow" class="now-playing">Belum ada lagu diputar</p>
+      <audio id="audioPlayer" controls preload="metadata"></audio>
+      <div class="controls">
+        <button id="prevBtn" type="button">Sebelumnya</button>
+        <button id="shuffleBtn" type="button" aria-pressed="false">Urut</button>
+        <button id="nextBtn" type="button">Berikutnya</button>
+        <button id="loopBtn" type="button">Loop: semua</button>
+      </div>
+      <p class="hint">Catatan: file offline tersimpan di browser/perangkat ini, bukan otomatis tersinkron ke perangkat lain. Jangan hapus data situs jika ingin mempertahankannya.</p>
+    </section>
+  </main>
+
+  <footer>My Music · Musik online & koleksi offline pribadi</footer>
+  <script src="./app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(console.warn));
+    }
+  </script>
+</body>
+</html>
