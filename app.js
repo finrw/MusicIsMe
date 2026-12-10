@@ -1,5 +1,5 @@
 // Isi dengan URL deployment Web App GAS setelah backend dipasang.
-const GAS_API_URL = "PASTE_URL_WEB_APP_GAS_DI_SINI";
+const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzzIcHcJSHryYrXdkPDsMdmndpQMTEH5oNcuR6MY1NUNiyT8SK6Wsdwef6cWcdcughyMg/exec";
 
 const tabs = document.querySelectorAll(".tab");
 const youtubePanel = document.getElementById("youtubePanel");
