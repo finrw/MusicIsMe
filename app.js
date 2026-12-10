@@ -227,7 +227,9 @@ function playTrack(track, remember = true) {
   if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
   currentObjectUrl = URL.createObjectURL(track.blob);
   audioPlayer.src = currentObjectUrl;
-  audioPlayer.play().catch(() => {});
+  audioPlayer.play().catch(error => {
+    if (error.name !== "AbortError") showPlayProblem(`Tidak bisa lanjut otomatis (${error.name}). Ketuk tombol putar.`);
+  });
   document.getElementById("trackNow").textContent = `Diputar: ${track.name}`;
   showLyrics(track);
   if ("mediaSession" in navigator) {
@@ -724,3 +726,17 @@ if (navigator.storage?.persist) {
   }).catch(() => {});
 }
 addLocalBackupPanel();
+
+// Kalau ada masalah, tulis di layar supaya penyebabnya kelihatan
+function showPlayProblem(message) {
+  document.getElementById("trackNow").textContent = message;
+}
+let errorsInRow = 0;
+audioPlayer.addEventListener("playing", () => { errorsInRow = 0; });
+audioPlayer.addEventListener("error", () => {
+  if (currentId === null || !audioPlayer.getAttribute("src")) return;
+  const bad = playlist.find(t => t.id === currentId);
+  showPlayProblem(`File rusak atau tidak didukung: ${bad?.name || ""}`);
+  // Lompati file bermasalah, tapi jangan berputar tanpa henti
+  if (++errorsInRow < playlist.length) setTimeout(nextTrack, 800);
+});
