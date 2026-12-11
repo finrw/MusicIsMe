@@ -1,4 +1,3 @@
-
 const tabs = document.querySelectorAll(".tab");
 const youtubePanel = document.getElementById("youtubePanel");
 const offlinePanel = document.getElementById("offlinePanel");
@@ -88,7 +87,10 @@ function playYoutube(videoId, title) {
     ytPlayer = new YT.Player("youtubePlayer", {
       videoId,
       playerVars: {playsinline: 1, rel: 0},
-      events: {onStateChange: event => { if (event.data === YT.PlayerState.PLAYING) audioPlayer.pause(); }, onError: () => { document.getElementById("nowPlaying").textContent = "Video ini tidak dapat diputar di pemutar tertanam." }}
+      events: {
+        onStateChange: event => { if (event.data === YT.PlayerState.PLAYING) audioPlayer.pause(); },
+        onError: () => { document.getElementById("nowPlaying").textContent = "Video ini tidak dapat diputar di pemutar tertanam."; }
+      }
     });
   } else {
     ytPlayer.loadVideoById(videoId);
@@ -117,12 +119,14 @@ const offlineStatus = document.getElementById("offlineStatus");
 const offlineList = document.getElementById("offlineList");
 const audioPlayer = document.getElementById("audioPlayer");
 let currentObjectUrl = null;
+let pendingRevokeUrl = null;
 
 const lyricsPanel = document.getElementById("lyricsPanel");
 const lyricsTitle = document.getElementById("lyricsTitle");
 const lyricsEditor = document.getElementById("lyricsEditor");
 const lyricsStatus = document.getElementById("lyricsStatus");
 const offlineLyricsList = document.getElementById("offlineLyricsList");
+
 function openLyricsEditor(title, artist) {
   selectedLyrics = {title, artist};
   lyricsTitle.textContent = `${title} — ${artist}`;
@@ -131,6 +135,7 @@ function openLyricsEditor(title, artist) {
   lyricsPanel.classList.remove("hidden");
   lyricsPanel.scrollIntoView({behavior:"smooth", block:"start"});
 }
+
 function openDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
@@ -143,6 +148,7 @@ function openDb() {
     request.onerror = () => reject(request.error);
   });
 }
+
 function dbRequest(mode, action) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
@@ -151,6 +157,7 @@ function dbRequest(mode, action) {
     request.onerror = () => reject(request.error);
   });
 }
+
 function lyricsRequest(mode, action) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(LYRICS_STORE, mode);
@@ -159,6 +166,7 @@ function lyricsRequest(mode, action) {
     request.onerror = () => reject(request.error);
   });
 }
+
 document.getElementById("saveLyricsBtn").addEventListener("click", async () => {
   const lyrics = lyricsEditor.value.trim();
   if (!lyrics) {
@@ -169,6 +177,7 @@ document.getElementById("saveLyricsBtn").addEventListener("click", async () => {
   lyricsStatus.textContent = "Lirik tersimpan di perangkat ini dan bisa dibaca offline.";
   refreshOfflineLyrics();
 });
+
 async function refreshOfflineLyrics() {
   if (!db) return;
   const items = await lyricsRequest("readonly", store => store.getAll());
@@ -219,21 +228,46 @@ let loopMode = "all"; // all | one | off
 let filter = "";      // "" = semua, "liked", atau "p:nama"
 const filterSelect = document.getElementById("filterSelect");
 let played = [];
+let autoStartedAt = 0;
+let resumeTries = 0;
+
+function clearAutoResume() {
+  autoStartedAt = 0;
+  resumeTries = 0;
+}
 
 function playTrack(track, remember = true) {
   if (!track) return;
   if (remember && currentId !== null) played.push(currentId);
   currentId = track.id;
-  if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+
+  const previousUrl = currentObjectUrl;
   currentObjectUrl = URL.createObjectURL(track.blob);
   audioPlayer.src = currentObjectUrl;
+
+  if (previousUrl) {
+    clearTimeout(pendingRevokeUrl);
+    pendingRevokeUrl = setTimeout(() => URL.revokeObjectURL(previousUrl), 1500);
+  }
+
   audioPlayer.play().catch(error => {
-    if (error.name !== "AbortError") showPlayProblem(`Tidak bisa lanjut otomatis (${error.name}). Ketuk tombol putar.`);
+    if (error.name === "AbortError") return;
+    if (document.hidden && error.name === "NotAllowedError") {
+      showPlayProblem("Pemutaran di latar belakang dijeda oleh HP/browser. Nyalakan layar atau tekan Putar.");
+      return;
+    }
+    showPlayProblem(`Tidak bisa lanjut otomatis (${error.name}). Ketuk tombol putar.`);
   });
+
   document.getElementById("trackNow").textContent = `Diputar: ${track.name}`;
   showLyrics(track);
+
   if ("mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({title: track.name, artist: "Music Is Me"});
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.name,
+      artist: "Music Is Me"
+    });
+    navigator.mediaSession.playbackState = "playing";
   }
 }
 
@@ -313,6 +347,8 @@ function prevTrack() {
 
 audioPlayer.addEventListener("ended", () => {
   if (loopMode === "one") {
+    autoStartedAt = Date.now();
+    resumeTries = 0;
     audioPlayer.currentTime = 0;
     audioPlayer.play().catch(() => {});
     return;
@@ -321,16 +357,24 @@ audioPlayer.addEventListener("ended", () => {
     const finished = shuffle
       ? playlist.every(t => t.id === currentId || played.includes(t.id))
       : playlist[playlist.length - 1].id === currentId;
-    if (finished) { played = []; return; }
+    if (finished) {
+      played = [];
+      clearAutoResume();
+      return;
+    }
   }
+  autoStartedAt = Date.now();
+  resumeTries = 0;
   nextTrack();
 });
+
 document.getElementById("loopBtn").addEventListener("click", event => {
   loopMode = {all: "one", one: "off", off: "all"}[loopMode];
   const button = event.currentTarget;
   button.dataset.mode = loopMode;
   button.setAttribute("aria-label", {all: "Ulangi semua", one: "Ulangi satu", off: "Ulangi mati"}[loopMode]);
 });
+
 filterSelect.addEventListener("change", () => {
   filter = filterSelect.value;
   played = [];
@@ -339,14 +383,42 @@ filterSelect.addEventListener("change", () => {
 
 const playBtn = document.getElementById("playBtn");
 playBtn.addEventListener("click", () => {
+  clearAutoResume();
   if (currentId === null) playTrack(playlist[0]);
   else if (audioPlayer.paused) audioPlayer.play().catch(() => {});
   else audioPlayer.pause();
 });
-["play", "pause"].forEach(type => audioPlayer.addEventListener(type, () => {
-  playBtn.classList.toggle("playing", !audioPlayer.paused);
-  playBtn.setAttribute("aria-label", audioPlayer.paused ? "Putar" : "Jeda");
-}));
+
+audioPlayer.addEventListener("playing", () => {
+  errorsInRow = 0;
+  clearAutoResume();
+  playBtn.classList.add("playing");
+  playBtn.setAttribute("aria-label", "Jeda");
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+});
+
+audioPlayer.addEventListener("pause", () => {
+  playBtn.classList.remove("playing");
+  playBtn.setAttribute("aria-label", "Putar");
+  if ("mediaSession" in navigator && !audioPlayer.ended) {
+    navigator.mediaSession.playbackState = "paused";
+  }
+
+  // Jangan memaksa auto-resume jika aplikasi sedang di latar belakang atau sudah melewati batas waktu/percobaan
+  if (document.hidden || !autoStartedAt || audioPlayer.ended) return;
+  if (Date.now() - autoStartedAt > 8000 || resumeTries >= 2) return;
+  if (ytPlayer?.getPlayerState?.() === 1) return; // YouTube sedang diputar
+
+  resumeTries++;
+  setTimeout(() => {
+    if (document.hidden || !autoStartedAt || !audioPlayer.paused || audioPlayer.ended) return;
+    if (typeof note === "function") note(`coba lanjutkan lagi (${resumeTries})`);
+    audioPlayer.play().catch(error => {
+      clearAutoResume();
+      showPlayProblem(`Gagal melanjutkan (${error.name})`);
+    });
+  }, 600);
+});
 
 // Hanya satu pemutar yang boleh bunyi
 audioPlayer.addEventListener("play", () => ytPlayer?.pauseVideo?.());
@@ -399,16 +471,41 @@ async function saveTrack(track) {
   await dbRequest("readwrite", store => store.put(track));
   await refreshTracks();
 }
-document.getElementById("nextBtn").addEventListener("click", nextTrack);
-document.getElementById("prevBtn").addEventListener("click", prevTrack);
+
+document.getElementById("nextBtn").addEventListener("click", () => {
+  clearAutoResume();
+  nextTrack();
+});
+document.getElementById("prevBtn").addEventListener("click", () => {
+  clearAutoResume();
+  prevTrack();
+});
+document.getElementById("offlineList")?.addEventListener("click", clearAutoResume, true);
+
 document.getElementById("shuffleBtn").addEventListener("click", event => {
   shuffle = !shuffle;
   played = [];
   event.currentTarget.setAttribute("aria-pressed", String(shuffle));
 });
+
 if ("mediaSession" in navigator) {
-  navigator.mediaSession.setActionHandler("nexttrack", nextTrack);
-  navigator.mediaSession.setActionHandler("previoustrack", prevTrack);
+  navigator.mediaSession.setActionHandler("play", () => {
+    clearAutoResume();
+    if (currentId === null && playlist.length) playTrack(playlist[0]);
+    else audioPlayer.play().catch(() => {});
+  });
+  navigator.mediaSession.setActionHandler("pause", () => {
+    clearAutoResume();
+    audioPlayer.pause();
+  });
+  navigator.mediaSession.setActionHandler("nexttrack", () => {
+    clearAutoResume();
+    nextTrack();
+  });
+  navigator.mediaSession.setActionHandler("previoustrack", () => {
+    clearAutoResume();
+    prevTrack();
+  });
 }
 
 async function refreshTracks() {
@@ -460,6 +557,7 @@ async function refreshTracks() {
     offlineList.append(li);
   });
 }
+
 document.getElementById("audioFiles").addEventListener("change", async event => {
   const files = [...event.target.files];
   try {
@@ -543,7 +641,6 @@ document.getElementById("installBtn").addEventListener("click", async () => {
 });
 document.getElementById("installLaterBtn").addEventListener("click", () => installBanner.classList.add("hidden"));
 window.addEventListener("appinstalled", () => installBanner.classList.add("hidden"));
-
 
 // BACKUP LOKAL: ekspor/impor seluruh koleksi tanpa OAuth atau akun Google.
 // File backup disimpan sendiri oleh pengguna di perangkat (mis. folder Download).
@@ -732,27 +829,10 @@ function showPlayProblem(message) {
   document.getElementById("trackNow").textContent = message;
 }
 let errorsInRow = 0;
-audioPlayer.addEventListener("playing", () => { errorsInRow = 0; });
 audioPlayer.addEventListener("error", () => {
   if (currentId === null || !audioPlayer.getAttribute("src")) return;
   const bad = playlist.find(t => t.id === currentId);
   showPlayProblem(`File rusak atau tidak didukung: ${bad?.name || ""}`);
   // Lompati file bermasalah, tapi jangan berputar tanpa henti
   if (++errorsInRow < playlist.length) setTimeout(nextTrack, 800);
-});
-
-// Kalau lagu hasil lanjut otomatis langsung dijeda dari luar (HP/Chrome), coba lanjutkan lagi
-let autoStartedAt = 0, resumeTries = 0;
-audioPlayer.addEventListener("ended", () => { autoStartedAt = Date.now(); resumeTries = 0; });
-["playBtn", "nextBtn", "prevBtn", "offlineList"].forEach(id =>
-  document.getElementById(id).addEventListener("click", () => { autoStartedAt = 0; }, true));
-audioPlayer.addEventListener("pause", () => {
-  if (!autoStartedAt || audioPlayer.ended || Date.now() - autoStartedAt > 8000 || resumeTries >= 3) return;
-  if (ytPlayer?.getPlayerState?.() === 1) return; // YouTube sedang diputar
-  resumeTries++;
-  setTimeout(() => {
-    if (!autoStartedAt || !audioPlayer.paused || audioPlayer.ended) return;
-    if (typeof note === "function") note(`coba lanjutkan lagi (${resumeTries})`);
-    audioPlayer.play().catch(error => showPlayProblem(`Gagal melanjutkan (${error.name})`));
-  }, 500);
 });
